@@ -18,7 +18,6 @@ except ImportError:
 def _parse_origins(env_value: str | None) -> List[str]:
     if not env_value:
         return []
-    # allow comma-separated origins
     parts = [p.strip() for p in env_value.split(",") if p.strip()]
     return parts
 
@@ -26,14 +25,12 @@ def _parse_origins(env_value: str | None) -> List[str]:
 FRONTEND_ORIGINS = os.getenv("FRONTEND_ORIGINS") or os.getenv("FRONTEND_ORIGIN")
 allowed_origins = _parse_origins(FRONTEND_ORIGINS)
 
-# In development, default to localhost origins for convenience; in production require explicit env setting
 if not allowed_origins and os.getenv("ENV", "development") == "development":
-    allowed_origins = ["http://localhost:5173", "http://127.0.0.1:5173"]
+    allowed_origins = ["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:3000"]
 
 if not allowed_origins:
     logging.warning(
-        "No FRONTEND_ORIGINS configured; CORS will be restrictive."
-        " Set FRONTEND_ORIGINS to your frontend origin (e.g. https://my-app.vercel.app)."
+        "No FRONTEND_ORIGINS configured. Set FRONTEND_ORIGINS=https://your-frontend.vercel.app"
     )
 
 
@@ -43,13 +40,13 @@ app = FastAPI(
     version="1.0.0",
 )
 
-# Add CORS middleware before including routes
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=allowed_origins,
+    allow_origins=allowed_origins if allowed_origins else ["*"],
     allow_credentials=True,
-    allow_methods=["*"],
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["*"],
+    max_age=3600,
 )
 
 
@@ -58,4 +55,15 @@ def on_startup() -> None:
     init_db()
 
 
+@app.get("/health")
+def health_check():
+    return {"status": "ok"}
+
+
 app.include_router(router)
+
+
+if __name__ == "__main__":
+    import uvicorn
+    port = int(os.getenv("PORT", 8000))
+    uvicorn.run(app, host="0.0.0.0", port=port)
